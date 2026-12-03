@@ -20,26 +20,27 @@ export async function fetchWithTimeout(
 
   const fetchFn = customFetch || fetch;
 
-  const timeoutController = new AbortController();
+  const controller = new AbortController();
+  let timedOut = false;
   const timeoutId = setTimeout(() => {
-    timeoutController.abort();
+    timedOut = true;
+    controller.abort();
   }, timeoutMs);
-
-  const combinedSignal = callerSignal
-    ? AbortSignal.any([callerSignal, timeoutController.signal])
-    : timeoutController.signal;
+  const abortFromCaller = () => controller.abort(callerSignal?.reason);
+  callerSignal?.addEventListener('abort', abortFromCaller, { once: true });
 
   try {
-    return await fetchFn(url, { ...init, signal: combinedSignal });
+    return await fetchFn(url, { ...init, signal: controller.signal });
   } catch (error) {
     if (callerSignal?.aborted) {
       throw callerSignal.reason;
     }
-    if (timeoutController.signal.aborted) {
+    if (timedOut) {
       throw new FetchTimeoutError(url, timeoutMs);
     }
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', abortFromCaller);
   }
 }

@@ -54,9 +54,17 @@ export function useStreamPlayer() {
         preferredFileIdx: options.fileIdx,
         signal
       });
-      // Cancelled in the same tick the preparation finished. The torrent it
-      // added is not tracked here; the next play's reconciliation removes it.
-      if (signal.aborted) return false;
+      // Cancelled in the same tick the preparation finished; finalize immediately
+      // so the torrent is not left running in rqbit.
+      if (signal.aborted) {
+        void finalizeStream({
+          infoHash: streamData.infoHash,
+          fileIdx: streamData.fileIdx,
+          isCacheable: streamData.isCacheable,
+          cacheEntry: streamData.cacheEntry
+        });
+        return false;
+      }
       infoHash = streamData.infoHash;
       fileIdx = streamData.fileIdx;
       totalBytes = streamData.totalBytes;

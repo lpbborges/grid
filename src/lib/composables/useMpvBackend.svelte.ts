@@ -50,6 +50,7 @@ export function useMpvBackend() {
   let subtitleScale = settingsStore.subtitleScale;
 
   let unlisteners: UnlistenFn[] = [];
+  let startSeq = 0;
   let current: PlaybackRequest | undefined;
 
   async function detach() {
@@ -99,6 +100,7 @@ export function useMpvBackend() {
   }
 
   async function start(options: PlaybackRequest): Promise<boolean> {
+    const seq = ++startSeq;
     error = '';
     current = options;
     currentTime = 0;
@@ -109,11 +111,20 @@ export function useMpvBackend() {
     try {
       const external = (options.subtitles ?? []).slice(0, MAX_NATIVE_SUBTITLE_FILES);
       const subtitleFiles = await cacheSubtitles(external);
+      if (seq !== startSeq) {
+        if (current === options) current = undefined;
+        return false;
+      }
       const playback = await invoke<NativePlayback>('start_native_player', {
         url: options.url,
         startSeconds: options.startSeconds ?? 0,
         subtitleFiles
       });
+      if (seq !== startSeq) {
+        await invoke('stop_native_player').catch(() => {});
+        if (current === options) current = undefined;
+        return false;
+      }
       durationState = playback.duration;
       chapters = playback.chapters ?? [];
       tracks = withExternalLangs(
@@ -152,6 +163,13 @@ export function useMpvBackend() {
           void finish();
         })
       ]);
+      if (seq !== startSeq) {
+        await detach();
+        await invoke('stop_native_player').catch(() => {});
+        clearPlayback();
+        if (current === options) current = undefined;
+        return false;
+      }
       isRunning = true;
 
       const { aid, sid } = resolveNativeTracks(
@@ -238,6 +256,7 @@ export function useMpvBackend() {
   }
 
   async function stop(): Promise<void> {
+    startSeq++;
     try {
       await invoke('stop_native_player');
     } catch (e) {

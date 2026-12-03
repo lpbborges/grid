@@ -311,6 +311,8 @@ async function runFinalizeStream({
   isCacheable,
   cacheEntry
 }: FinishedStream): Promise<void> {
+  revokeBlobUrls(activeBlobUrls);
+  activeBlobUrls = [];
   if (!infoHash) return;
   if (streamingInfoHash === infoHash) streamingInfoHash = null;
 

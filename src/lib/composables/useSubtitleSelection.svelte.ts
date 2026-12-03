@@ -142,9 +142,11 @@ export function useSubtitleSelection(options: UseSubtitleSelectionOptions) {
     }
     if (index >= 0) {
       const track = videoElement.textTracks[index];
-      track.mode = 'showing';
-      track.oncuechange = () => applyCueLayout();
-      applyCueLayout();
+      if (track) {
+        track.mode = 'showing';
+        track.oncuechange = () => applyCueLayout();
+        applyCueLayout();
+      }
     }
     activeIndex = index;
     subtitleError = '';
@@ -185,6 +187,13 @@ export function useSubtitleSelection(options: UseSubtitleSelectionOptions) {
     subtitleError = '';
   }
 
+  function reset() {
+    subtitleAutoApplied = false;
+    activeIndex = -1;
+    showMenu = false;
+    resetTrackErrorState();
+  }
+
   return {
     get showMenu() {
       return showMenu;
@@ -216,6 +225,7 @@ export function useSubtitleSelection(options: UseSubtitleSelectionOptions) {
     selectTrack,
     applyDefaultSubtitle,
     handleTrackError,
-    resetTrackErrorState
+    resetTrackErrorState,
+    reset
   };
 }

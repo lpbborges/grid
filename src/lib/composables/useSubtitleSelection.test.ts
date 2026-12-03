@@ -197,4 +197,24 @@ describe('useSubtitleSelection', () => {
     expect(selection.subtitleError).toBeFalsy();
     expect(selection.failedTrackIndexes).toHaveLength(0);
   });
+
+  it('reset clears activeIndex, subtitleAutoApplied, and ignores out-of-bounds selectTrack', () => {
+    const fakeTracks = [{ mode: 'disabled', oncuechange: null }];
+    mockOptions.getVideoElement.mockReturnValue(createFakeVideoElement(fakeTracks));
+    mockOptions.getSubtitles.mockReturnValue([
+      { id: '1', lang: 'pt', label: 'Portuguese', url: '1', group: 'Extra' }
+    ]);
+
+    const selection = useSubtitleSelection(mockOptions);
+    selection.applyDefaultSubtitle();
+    expect(selection.subtitleAutoApplied).toBe(true);
+    expect(selection.activeIndex).toBe(0);
+
+    selection.reset();
+    expect(selection.subtitleAutoApplied).toBe(false);
+    expect(selection.activeIndex).toBe(-1);
+
+    // Out-of-bounds index should not throw
+    expect(() => selection.selectTrack(5)).not.toThrow();
+  });
 });

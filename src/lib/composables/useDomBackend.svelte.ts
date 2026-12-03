@@ -35,25 +35,29 @@ export function useDomBackend(getVideoElement: () => HTMLVideoElement | null) {
   });
 
   async function start(next: PlaybackRequest): Promise<boolean> {
+    window.clearTimeout(waitingTimeout);
     error = '';
     hasStarted = false;
     stalled = false;
     resumeApplied = false;
     currentTime = 0;
     duration = 0;
-    subtitleSelection.resetTrackErrorState();
+    subtitleSelection.reset();
     request = next;
     return true;
   }
 
   async function stop() {
+    window.clearTimeout(waitingTimeout);
     const el = getVideoElement();
     if (el) el.pause();
     request = undefined;
     error = '';
     hasStarted = false;
+    stalled = false;
     currentTime = 0;
     duration = 0;
+    subtitleSelection.reset();
     subtitleSelection.disposeTrackListListener();
   }
 
@@ -155,6 +159,10 @@ export function useDomBackend(getVideoElement: () => HTMLVideoElement | null) {
     subtitleSelection.resetTrackErrorState();
   });
 
+  $effect(() => () => {
+    window.clearTimeout(waitingTimeout);
+  });
+
   return {
     get src() {
       return request?.url ?? '';
@@ -218,8 +226,13 @@ export function useDomBackend(getVideoElement: () => HTMLVideoElement | null) {
     togglePlay: () => {
       const el = getVideoElement();
       if (!el) return;
-      if (el.paused) el.play();
-      else el.pause();
+      if (el.paused) {
+        el.play().catch((err: unknown) => {
+          logger.warn('Playback play() failed:', err);
+        });
+      } else {
+        el.pause();
+      }
     },
     toggleFullscreen: () => {
       if (!document.fullscreenElement) {
@@ -231,11 +244,17 @@ export function useDomBackend(getVideoElement: () => HTMLVideoElement | null) {
           logger.error(`Error attempting to enable full-screen mode: ${err.message}`);
         });
       } else {
-        document.exitFullscreen();
+        document.exitFullscreen().catch((err: Error) => {
+          logger.error(`Error attempting to exit full-screen mode: ${err.message}`);
+        });
       }
     },
     exitFullscreen: () => {
-      if (document.fullscreenElement) document.exitFullscreen();
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch((err: Error) => {
+          logger.error(`Error attempting to exit full-screen mode: ${err.message}`);
+        });
+      }
     },
     selectAudio: (index: number) => audioSelection.selectAudioTrack(getVideoElement(), index),
     selectSubtitle: (index: number) => subtitleSelection.selectTrack(index),

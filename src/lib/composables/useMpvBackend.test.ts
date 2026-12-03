@@ -738,4 +738,32 @@ describe('useMpvBackend', () => {
 
     expect(backend.buffering).toBe(false);
   });
+
+  it('cancels an in-flight start when stop() is called before start_native_player resolves', async () => {
+    let resolveStart!: (value: unknown) => void;
+    vi.mocked(invoke).mockImplementation(((cmd: string) => {
+      if (cmd === 'start_native_player') {
+        return new Promise((resolve) => {
+          resolveStart = resolve;
+        });
+      }
+      return Promise.resolve();
+    }) as never);
+
+    const backend = await mount();
+    const startPromise = backend.start({
+      url: 'http://127.0.0.1:1/x',
+      mediaId: 'tt1',
+      startSeconds: 0,
+      subtitles: []
+    });
+    await vi.waitFor(() => expect(resolveStart).toBeDefined());
+
+    const stopPromise = backend.stop();
+    resolveStart({ duration: 100, tracks: [], chapters: [] });
+
+    expect(await startPromise).toBe(false);
+    await stopPromise;
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('stop_native_player');
+  });
 });
