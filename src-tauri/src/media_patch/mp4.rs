@@ -122,6 +122,9 @@ pub(super) fn next_step(view: &FileView, file_len: u64) -> Step {
                 None => Step::Fetch { offset, len: size },
             };
         }
+        if size > remaining {
+            return Step::Done(None);
+        }
         offset += size;
     }
     Step::Done(None)
@@ -274,13 +277,21 @@ mod tests {
         ]
         .concat();
         let oversized_moov = [
-            ftyp,
+            ftyp.clone(),
             u32::MAX.to_be_bytes().to_vec(),
             b"moov".to_vec(),
             vec![0; 64],
         ]
         .concat();
-        for bytes in [too_small, garbage, oversized_moov] {
+        let wrapping_64bit_atom = [
+            ftyp,
+            1u32.to_be_bytes().to_vec(),
+            b"free".to_vec(),
+            (u64::MAX - 7).to_be_bytes().to_vec(),
+            vec![0; 64],
+        ]
+        .concat();
+        for bytes in [too_small, garbage, oversized_moov, wrapping_64bit_atom] {
             assert_eq!(resolve(&bytes).0, None);
         }
     }

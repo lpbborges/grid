@@ -558,7 +558,7 @@ impl Controller {
             Ok(())
         })
         .map_err(|e| format!("mpv could not start: {}", describe_error(&e)))?;
-        let mpv: &'static Mpv = Box::leak(Box::new(mpv));
+        let mpv = Box::new(mpv);
 
         for (name, format, id) in [
             ("time-pos", Format::Double, OBSERVE_TIME),
@@ -570,6 +570,7 @@ impl Controller {
                 .map_err(|e| format!("mpv could not observe {name}: {}", describe_error(&e)))?;
         }
 
+        let mpv: &'static Mpv = Box::leak(mpv);
         let routing = Arc::new(Mutex::new(Sink::default()));
         let thread_routing = routing.clone();
         std::thread::Builder::new()

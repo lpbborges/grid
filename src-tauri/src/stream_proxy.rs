@@ -448,6 +448,7 @@ async fn relay_response(
     head.push_str("Connection: close\r\n\r\n");
     socket.write_all(head.as_bytes()).await?;
 
+    let patch = patch.filter(|_| response.status().is_success());
     let mut offset = content_range(&response).map_or(0, |(start, _)| start);
     let mut body = response.bytes_stream();
     while let Some(chunk) = body.next().await {

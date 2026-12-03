@@ -57,12 +57,8 @@ pub async fn start_native_player(
     start_seconds: f64,
     subtitle_files: Vec<String>,
 ) -> Result<player::model::Playback, String> {
-    let port = proxy
-        .port
-        .lock()
-        .unwrap()
-        .ok_or_else(|| "Stream proxy not running".to_string())?;
-    let token = proxy.token.lock().unwrap().clone();
+    let port = crate::lock(&proxy.port).ok_or_else(|| "Stream proxy not running".to_string())?;
+    let token = crate::lock(&proxy.token).clone();
     // libmpv never goes through the frontend fetch layer, so this is the only
     // thing keeping it pointed at our own proxy.
     let Some(url) = player::model::local_stream_url(&url, port, token.as_deref()) else {

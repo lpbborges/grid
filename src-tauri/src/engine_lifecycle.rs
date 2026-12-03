@@ -182,9 +182,22 @@ pub async fn start_torrent_engine(
     }
     let pid_path = pid_file_path(&app_cache_dir);
     let cleanup_pid_path = pid_path.clone();
-    tauri::async_runtime::spawn_blocking(move || cleanup_stale_engine(&cleanup_pid_path))
-        .await
-        .map_err(|e| e.to_string())?;
+    let app_data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let output_folder = cache::downloads_dir(&app_data_dir);
+    let cleanup_data_dir = app_data_dir.clone();
+    let cleanup_output_folder = output_folder.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        cleanup_stale_engine(&cleanup_pid_path);
+        let _ = std::fs::create_dir_all(&cleanup_output_folder);
+        // The downloads folder backs the video cache, so only entries the manifest
+        // no longer knows about are removed.
+        let manifest = cache::read_manifest(&cache::manifest_path(&cleanup_data_dir));
+        for orphan_name in cache::find_orphan_top_level_names(&cleanup_output_folder, &manifest) {
+            cache::remove_path_best_effort(&cleanup_output_folder.join(orphan_name));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
     let mut child_guard = lock(&state.child);
     forget_exited_engine(&mut child_guard);
@@ -196,17 +209,6 @@ pub async fn start_torrent_engine(
             return Ok(format!("http://127.0.0.1:{}", p));
         }
         return Ok("Engine already running".to_string());
-    }
-
-    let app_data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let output_folder = cache::downloads_dir(&app_data_dir);
-    let _ = std::fs::create_dir_all(&output_folder);
-
-    // The downloads folder backs the video cache, so only entries the manifest
-    // no longer knows about are removed.
-    let manifest = cache::read_manifest(&cache::manifest_path(&app_data_dir));
-    for orphan_name in cache::find_orphan_top_level_names(&output_folder, &manifest) {
-        cache::remove_path_best_effort(&output_folder.join(orphan_name));
     }
 
     let port = free_port()?;
