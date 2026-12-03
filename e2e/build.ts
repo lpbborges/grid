@@ -1,6 +1,23 @@
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
 import { MOCK_BASE } from './support/mockServer.ts';
 import { REPO_ROOT } from './support/swarm.ts';
+
+function ensureDebugSidecar() {
+  const pair =
+    process.platform === 'win32'
+      ? ['rqbit-x86_64-pc-windows-msvc.exe', 'rqbit.exe']
+      : process.platform === 'linux' && process.arch === 'x64'
+        ? ['rqbit-x86_64-unknown-linux-gnu', 'rqbit']
+        : null;
+  if (!pair) return;
+  const src = path.join(REPO_ROOT, 'src-tauri', 'bin', pair[0]);
+  const dest = path.join(REPO_ROOT, 'src-tauri', 'target', 'debug', pair[1]);
+  if (existsSync(src) && !existsSync(dest)) {
+    copyFileSync(src, dest);
+  }
+}
 
 const result = spawnSync(
   'npx',
@@ -28,4 +45,7 @@ const result = spawnSync(
         }
   }
 );
+if ((result.status ?? 1) === 0) {
+  ensureDebugSidecar();
+}
 process.exit(result.status ?? 1);
