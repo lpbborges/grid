@@ -128,6 +128,7 @@
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape' || !preview) return;
+    if (panel?.querySelector('[role="menu"]')) return;
     const card = preview.el;
     const hadFocus = panel?.contains(document.activeElement) ?? false;
     hoverPreview.close();

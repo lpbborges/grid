@@ -261,4 +261,19 @@ describe('fetchLocalizedTitle', () => {
     expect(cached).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('does not cache null on transient network failures', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('network timeout'));
+    expect(await fetchLocalizedTitle('Matrix', 'tt0133093', 'pt-br', fetchMock)).toBeNull();
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ query: { search: [{ title: 'Q83495' }] } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          entities: { Q83495: { labels: { 'pt-br': { value: 'Matrix' } } } }
+        })
+      );
+
+    expect(await fetchLocalizedTitle('Matrix', 'tt0133093', 'pt-br', fetchMock)).toBe('Matrix');
+  });
 });

@@ -157,8 +157,12 @@ class ProgressStore {
     const key = progressKey(id, season, episode);
 
     if (time / duration >= 0.95) {
-      if (key in this.progress) {
+      const hadProgress = key in this.progress;
+      const shouldAdvance = hadProgress || !watchedStore.has(id, season, episode);
+      if (hadProgress) {
         delete this.progress[key];
+      }
+      if (shouldAdvance) {
         if (season !== undefined && episode !== undefined) {
           this.advancePast(String(id), { season, episode }, duration, context);
         }

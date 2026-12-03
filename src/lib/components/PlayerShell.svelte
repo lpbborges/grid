@@ -112,6 +112,10 @@
     playerState.showControls = controlsVisible;
   });
 
+  $effect(() => () => {
+    playerState.showControls = true;
+  });
+
   function closeMenus() {
     showSubtitleMenu = false;
     showAudioMenu = false;
@@ -208,7 +212,8 @@
   }
 
   function seekBy(seconds: number) {
-    const target = Math.min(backend.duration || 0, Math.max(0, backend.currentTime + seconds));
+    const rawTarget = Math.max(0, backend.currentTime + seconds);
+    const target = backend.duration > 0 ? Math.min(backend.duration, rawTarget) : rawTarget;
     backend.seek(target);
     showFeedback(seconds > 0 ? `+${seconds}s` : `${seconds}s`);
     revealControls();
@@ -490,7 +495,13 @@
     episodePanel={episodePanel ? episodePanelView : undefined}
     ontoggleepisodes={episodePanel
       ? () => {
-          if (!showCard) showEpisodePanel = !showEpisodePanel;
+          if (!showCard) {
+            showEpisodePanel = !showEpisodePanel;
+            if (showEpisodePanel) {
+              showSubtitleMenu = false;
+              showAudioMenu = false;
+            }
+          }
         }
       : undefined}
     onplaypause={() => backend.togglePlay()}
@@ -499,8 +510,20 @@
     onmute={toggleMute}
     onselectaudio={(index) => backend.selectAudio(index)}
     onselectsubtitle={(index) => backend.selectSubtitle(index)}
-    ontogglesubtitlemenu={() => (showSubtitleMenu = !showSubtitleMenu)}
-    ontoggleaudiomenu={() => (showAudioMenu = !showAudioMenu)}
+    ontogglesubtitlemenu={() => {
+      showSubtitleMenu = !showSubtitleMenu;
+      if (showSubtitleMenu) {
+        showAudioMenu = false;
+        showEpisodePanel = false;
+      }
+    }}
+    ontoggleaudiomenu={() => {
+      showAudioMenu = !showAudioMenu;
+      if (showAudioMenu) {
+        showSubtitleMenu = false;
+        showEpisodePanel = false;
+      }
+    }}
     ontogglegroup={toggleGroup}
     {onclose}
     {title}

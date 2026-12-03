@@ -64,6 +64,7 @@
   function resetMovieNavigation() {
     selectedTorrentHash = '';
     sourcesLoaded = false;
+    lookupFailed = false;
     autoplayStarted = false;
     autoplayPending = untrack(() => data.autoplay);
     combinedTorrents = [];
@@ -176,6 +177,7 @@
 
     const selectedTorrent =
       combinedTorrents.find((t) => t.hash === selectedTorrentHash) || combinedTorrents[0];
+    if (!selectedTorrentHash) selectedTorrentHash = selectedTorrent.hash;
     const fileIdx = selectedTorrent.rawStream?.fileIdx;
     const magnet = buildMagnet(
       selectedTorrent.hash,
@@ -203,7 +205,8 @@
   }
 
   function tryAnotherSource() {
-    playbackErrors.failedSources.add(selectedTorrentHash);
+    const currentHash = selectedTorrentHash || combinedTorrents[0]?.hash;
+    if (currentHash) playbackErrors.failedSources.add(currentHash);
     if (reselectBestTorrent()) {
       playMovie(playbackErrors.lastStartOver);
     } else {

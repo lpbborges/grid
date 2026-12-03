@@ -104,7 +104,17 @@ function extractOriginalTitle(entity: WikidataEntityDetails): string | undefined
   return undefined;
 }
 
+const MAX_LOCALIZED_TITLE_CACHE = 500;
 const localizedTitleCache = new Map<string, string | null>();
+
+function setLocalizedTitleCache(key: string, value: string | null) {
+  if (localizedTitleCache.has(key)) localizedTitleCache.delete(key);
+  else if (localizedTitleCache.size >= MAX_LOCALIZED_TITLE_CACHE) {
+    const oldest = localizedTitleCache.keys().next().value;
+    if (oldest !== undefined) localizedTitleCache.delete(oldest);
+  }
+  localizedTitleCache.set(key, value);
+}
 
 export function clearLocalizedTitleCache() {
   localizedTitleCache.clear();
@@ -216,22 +226,21 @@ export async function fetchLocalizedTitle(
     // If target language label exists (even if same as en, e.g. Breaking Bad)
     const exactLangLabel = labels[normLang]?.value || ptBrLabel || ptLabel;
     if (exactLangLabel) {
-      localizedTitleCache.set(cacheKey, exactLangLabel);
+      setLocalizedTitleCache(cacheKey, exactLangLabel);
       return exactLangLabel;
     }
 
     // Fallback: original title of the work regardless of language (P1476)
     const originalTitle = extractOriginalTitle(entity);
     if (originalTitle) {
-      localizedTitleCache.set(cacheKey, originalTitle);
+      setLocalizedTitleCache(cacheKey, originalTitle);
       return originalTitle;
     }
 
-    localizedTitleCache.set(cacheKey, null);
+    setLocalizedTitleCache(cacheKey, null);
     return null;
   } catch (error) {
     logger.warn('Wikidata localized title lookup failed:', error);
-    localizedTitleCache.set(cacheKey, null);
     return null;
   }
 }

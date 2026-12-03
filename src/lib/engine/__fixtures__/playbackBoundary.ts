@@ -125,6 +125,9 @@ export function installPlaybackBoundary(options: PlaybackBoundaryOptions): Playb
       ) {
         return new Response('offline', { status: 503 });
       }
+      if (url.href.startsWith('https://www.wikidata.org/')) {
+        return json({ query: { search: [] } });
+      }
       unhandledRequests.push(url.href);
       return new Response('offline', { status: 503 });
     })

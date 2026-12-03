@@ -504,4 +504,12 @@ describe('progressStore finished episodes', () => {
 
     expect(progressStore.entries).toEqual([]);
   });
+
+  it('queues upNext even when seeking past 95% without prior progress', async () => {
+    const { progressStore } = await loadStore();
+    const ctx = { meta: seriesMeta, next: { season: 1, episode: 3 } };
+    progressStore.update('tt1', 1, 2, 96, 100, ctx);
+
+    expect(progressStore.entries[0]).toMatchObject({ season: 1, episode: 3, upNext: true });
+  });
 });

@@ -99,6 +99,10 @@
     onfullscreen?: () => void;
   }>();
 
+  let cleanupSeekDrag: (() => void) | undefined;
+
+  $effect(() => () => cleanupSeekDrag?.());
+
   function seekFromPointer(bar: HTMLElement, clientX: number) {
     // Without a length there is no position to compute: `fraction * 0` is 0,
     // so every click on the bar would jump the film back to the start.
@@ -171,12 +175,15 @@
       }
     }}
     onmousedown={(e) => {
+      cleanupSeekDrag?.();
       const bar = e.currentTarget;
       const onMove = (ev: MouseEvent) => seekFromPointer(bar, ev.clientX);
       const onUp = () => {
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
+        cleanupSeekDrag = undefined;
       };
+      cleanupSeekDrag = onUp;
       window.addEventListener('mousemove', onMove);
       window.addEventListener('mouseup', onUp);
     }}

@@ -135,12 +135,16 @@
   let autoplayStarted = false;
   let autoplayPending = $state(untrack(() => data.autoplay));
   let lastSeriesId: string | undefined = undefined;
+  let playSeq = 0;
 
   function resetSeriesNavigation() {
+    playSeq++;
     autoplayStarted = false;
     autoplayPending = untrack(() => data.autoplay);
     selectedSeason = untrack(() => focusEpisode?.season) ?? null;
     translatedEpisodes = {};
+    lastAttemptedEpisode = null;
+    advancingTo = null;
     untrack(() => player.stop());
   }
 
@@ -157,11 +161,18 @@
 
   $effect(() => {
     if (series && series.videos && series.videos.length > 0) {
+      const targetSeriesId = seriesId;
       const episodesToTranslate = series.videos.filter((v) => v.season === selectedSeason);
       if (episodesToTranslate.length > 0) {
+        let cancelled = false;
         translateEpisodesList(episodesToTranslate).then((res) => {
-          translatedEpisodes = { ...translatedEpisodes, ...res };
+          if (!cancelled && seriesId === targetSeriesId) {
+            translatedEpisodes = { ...translatedEpisodes, ...res };
+          }
         });
+        return () => {
+          cancelled = true;
+        };
       }
     }
   });
@@ -230,6 +241,7 @@
   async function playEpisode(episode: Episode, startOver = false) {
     if (typeof window === 'undefined' || !series) return;
     const shown = series;
+    const seq = ++playSeq;
 
     lastAttemptedEpisode = episode;
     playbackErrors.lastStartOver = startOver;
@@ -237,8 +249,8 @@
     playbackErrors.clearError();
 
     const found = await findSource(shown, episode);
-    // The route moved to another series while the sources were loading.
-    if (seriesId !== requestedId) return;
+    // The route moved to another series or a newer play request superseded this one.
+    if (seriesId !== requestedId || seq !== playSeq) return;
     if ('error' in found) {
       playbackErrors.error = found.error;
       return;
@@ -249,8 +261,8 @@
       startOver
     });
 
-    // The route moved to another series while the stream was being prepared.
-    if (seriesId !== requestedId) return;
+    // The route moved to another series or a newer play request superseded this one.
+    if (seriesId !== requestedId || seq !== playSeq) return;
     if (!ok && player.error) playbackErrors.setError(player.error, player.errorAction);
   }
 
