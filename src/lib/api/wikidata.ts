@@ -104,7 +104,7 @@ function extractOriginalTitle(entity: WikidataEntityDetails): string | undefined
   return undefined;
 }
 
-const MAX_LOCALIZED_TITLE_CACHE = 500;
+export const MAX_LOCALIZED_TITLE_CACHE = 500;
 const localizedTitleCache = new Map<string, string | null>();
 
 function setLocalizedTitleCache(key: string, value: string | null) {
@@ -118,6 +118,87 @@ function setLocalizedTitleCache(key: string, value: string | null) {
 
 export function clearLocalizedTitleCache() {
   localizedTitleCache.clear();
+}
+
+function pickLocalizedTitle(entity: WikidataEntityDetails, normLang: string): string | null {
+  const labels = entity.labels ?? {};
+  const aliases = entity.aliases ?? {};
+  const enLower = (labels['en']?.value ?? '').toLowerCase();
+
+  for (const langKey of ['pt-br', 'pt']) {
+    const label = labels[langKey]?.value;
+    if (label && label.toLowerCase() !== enLower) {
+      return label;
+    }
+    for (const alias of aliases[langKey] ?? []) {
+      if (alias.value && alias.value.toLowerCase() !== enLower) {
+        return alias.value;
+      }
+    }
+  }
+
+  // If target language label exists (even if same as en, e.g. Breaking Bad)
+  const exactLangLabel = labels[normLang]?.value || labels['pt-br']?.value || labels['pt']?.value;
+  if (exactLangLabel) {
+    return exactLangLabel;
+  }
+
+  // Fallback: original title of the work regardless of language (P1476)
+  return extractOriginalTitle(entity) ?? null;
+}
+
+async function lookupLocalizedTitle(
+  title: string,
+  imdbId: string | undefined,
+  normLang: string,
+  customFetch?: typeof fetch
+): Promise<string | null> {
+  let qid: string | undefined;
+
+  // 1. Try finding Wikidata entity by IMDb ID
+  if (imdbId && isImdbId(imdbId)) {
+    const search = (await getJson(
+      {
+        action: 'query',
+        list: 'search',
+        srsearch: `haswbstatement:${IMDB_ID}=${imdbId}`
+      },
+      customFetch
+    )) as { query?: { search?: { title?: string }[] } };
+    qid = search?.query?.search?.[0]?.title;
+  }
+
+  // 2. If no entity by IMDb ID, search by title
+  if (!qid && title.trim()) {
+    const search = (await getJson(
+      {
+        action: 'wbsearchentities',
+        search: title,
+        language: normLang,
+        uselang: normLang,
+        type: 'item',
+        limit: '1'
+      },
+      customFetch
+    )) as { search?: { id?: string }[] };
+    qid = search?.search?.[0]?.id;
+  }
+
+  if (!qid) return null;
+
+  // 3. Lookup entity labels and aliases
+  const lookup = (await getJson(
+    {
+      action: 'wbgetentities',
+      ids: qid,
+      props: 'labels|aliases|claims',
+      languages: `${normLang}|pt|en`
+    },
+    customFetch
+  )) as { entities?: Record<string, WikidataEntityDetails> };
+
+  const entity = lookup?.entities?.[qid];
+  return entity ? pickLocalizedTitle(entity, normLang) : null;
 }
 
 /**
@@ -134,111 +215,15 @@ export async function fetchLocalizedTitle(
   const normLang = lang.toLowerCase();
   const cacheKey = `${imdbId ?? ''}:${title}:${normLang}`;
   if (localizedTitleCache.has(cacheKey)) {
-    return localizedTitleCache.get(cacheKey) ?? null;
+    const cached = localizedTitleCache.get(cacheKey) ?? null;
+    setLocalizedTitleCache(cacheKey, cached);
+    return cached;
   }
 
   try {
-    let qid: string | undefined;
-
-    // 1. Try finding Wikidata entity by IMDb ID
-    if (imdbId && isImdbId(imdbId)) {
-      const search = (await getJson(
-        {
-          action: 'query',
-          list: 'search',
-          srsearch: `haswbstatement:${IMDB_ID}=${imdbId}`
-        },
-        customFetch
-      )) as { query?: { search?: { title?: string }[] } };
-      qid = search?.query?.search?.[0]?.title;
-    }
-
-    // 2. If no entity by IMDb ID, search by title
-    if (!qid && title.trim()) {
-      const search = (await getJson(
-        {
-          action: 'wbsearchentities',
-          search: title,
-          language: normLang,
-          uselang: normLang,
-          type: 'item',
-          limit: '1'
-        },
-        customFetch
-      )) as { search?: { id?: string }[] };
-      qid = search?.search?.[0]?.id;
-    }
-
-    if (!qid) {
-      localizedTitleCache.set(cacheKey, null);
-      return null;
-    }
-
-    // 3. Lookup entity labels and aliases
-    const lookup = (await getJson(
-      {
-        action: 'wbgetentities',
-        ids: qid,
-        props: 'labels|aliases|claims',
-        languages: `${normLang}|pt|en`
-      },
-      customFetch
-    )) as { entities?: Record<string, WikidataEntityDetails> };
-
-    const entity = lookup?.entities?.[qid];
-    if (!entity) {
-      localizedTitleCache.set(cacheKey, null);
-      return null;
-    }
-
-    const labels = entity.labels ?? {};
-    const aliases = entity.aliases ?? {};
-    const enLabel = labels['en']?.value;
-
-    const ptBrLabel = labels['pt-br']?.value;
-    const ptLabel = labels['pt']?.value;
-
-    // Preference: pt-br label if distinct from English, or pt-br aliases
-    if (ptBrLabel && ptBrLabel.toLowerCase() !== (enLabel ?? '').toLowerCase()) {
-      localizedTitleCache.set(cacheKey, ptBrLabel);
-      return ptBrLabel;
-    }
-
-    for (const alias of aliases['pt-br'] ?? []) {
-      if (alias.value && alias.value.toLowerCase() !== (enLabel ?? '').toLowerCase()) {
-        localizedTitleCache.set(cacheKey, alias.value);
-        return alias.value;
-      }
-    }
-
-    if (ptLabel && ptLabel.toLowerCase() !== (enLabel ?? '').toLowerCase()) {
-      localizedTitleCache.set(cacheKey, ptLabel);
-      return ptLabel;
-    }
-
-    for (const alias of aliases['pt'] ?? []) {
-      if (alias.value && alias.value.toLowerCase() !== (enLabel ?? '').toLowerCase()) {
-        localizedTitleCache.set(cacheKey, alias.value);
-        return alias.value;
-      }
-    }
-
-    // If target language label exists (even if same as en, e.g. Breaking Bad)
-    const exactLangLabel = labels[normLang]?.value || ptBrLabel || ptLabel;
-    if (exactLangLabel) {
-      setLocalizedTitleCache(cacheKey, exactLangLabel);
-      return exactLangLabel;
-    }
-
-    // Fallback: original title of the work regardless of language (P1476)
-    const originalTitle = extractOriginalTitle(entity);
-    if (originalTitle) {
-      setLocalizedTitleCache(cacheKey, originalTitle);
-      return originalTitle;
-    }
-
-    setLocalizedTitleCache(cacheKey, null);
-    return null;
+    const resolved = await lookupLocalizedTitle(title, imdbId, normLang, customFetch);
+    setLocalizedTitleCache(cacheKey, resolved);
+    return resolved;
   } catch (error) {
     logger.warn('Wikidata localized title lookup failed:', error);
     return null;

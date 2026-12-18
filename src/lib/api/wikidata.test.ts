@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { clearLocalizedTitleCache, fetchLocalizedTitle, searchWikidataImdbIds } from './wikidata';
+import {
+  clearLocalizedTitleCache,
+  fetchLocalizedTitle,
+  MAX_LOCALIZED_TITLE_CACHE,
+  searchWikidataImdbIds
+} from './wikidata';
 
 function jsonResponse(body: unknown) {
   return { ok: true, json: async () => body } as Response;
@@ -275,5 +280,48 @@ describe('fetchLocalizedTitle', () => {
       );
 
     expect(await fetchLocalizedTitle('Matrix', 'tt0133093', 'pt-br', fetchMock)).toBe('Matrix');
+  });
+
+  it('evicts the oldest cached localized title once the cache reaches its limit', async () => {
+    clearLocalizedTitleCache();
+    const mockLookup = (qid: string, localized: string) => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({ query: { search: [{ title: qid }] } }))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            entities: {
+              [qid]: {
+                labels: {
+                  en: { value: `Original ${qid}` },
+                  'pt-br': { value: localized }
+                }
+              }
+            }
+          })
+        );
+    };
+
+    for (let i = 0; i <= MAX_LOCALIZED_TITLE_CACHE; i++) {
+      const imdbId = `tt${String(i).padStart(7, '0')}`;
+      mockLookup(`Q${i}`, `Título ${i}`);
+      expect(await fetchLocalizedTitle(`Original ${i}`, imdbId, 'pt-br', fetchMock)).toBe(
+        `Título ${i}`
+      );
+    }
+
+    const callsAfterFill = fetchMock.mock.calls.length;
+    // The newest entry is still cached.
+    const lastId = `tt${String(MAX_LOCALIZED_TITLE_CACHE).padStart(7, '0')}`;
+    expect(
+      await fetchLocalizedTitle(`Original ${MAX_LOCALIZED_TITLE_CACHE}`, lastId, 'pt-br', fetchMock)
+    ).toBe(`Título ${MAX_LOCALIZED_TITLE_CACHE}`);
+    expect(fetchMock).toHaveBeenCalledTimes(callsAfterFill);
+
+    // The oldest entry was evicted and must be fetched again.
+    mockLookup('Q0', 'Título 0');
+    expect(await fetchLocalizedTitle('Original 0', 'tt0000000', 'pt-br', fetchMock)).toBe(
+      'Título 0'
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(callsAfterFill + 2);
   });
 });
